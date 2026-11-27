@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wp-preview",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd dev && npx -y @wp-playground/cli@3.1.65 server --port=9400 --blueprint=blueprint.json --mount=\"../rda-gallery:/wordpress/wp-content/themes/rda-gallery\" --mount=\".:/dev-seed\""],
+      "port": 9400
+    }
+  ]
+}

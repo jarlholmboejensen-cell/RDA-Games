@@ -1,0 +1,118 @@
+# Deploys the rda-gallery theme to WordPress.
+#
+#   push to "staging" -> staging site     (GitHub environment "staging")
+#   push to "main"    -> live site        (GitHub environment "production")
+#
+# Only the theme folder is copied. WordPress content (pages, images, settings)
+# lives in the site's database and is never touched.
+#
+# Setup: see DEPLOY.md. Until an environment's secrets are added, the deploy
+# step is skipped with a notice instead of failing.
+
+name: Deploy theme
+
+on:
+  push:
+    branches: [main, staging]
+    paths:
+      - "rda-gallery/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check PHP syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: php -l on every theme file
+        run: |
+          php --version | head -1
+          find rda-gallery -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  deploy:
+    name: Deploy to ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    needs: check
+    if: github.ref_name == 'main' || github.ref_name == 'staging'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      # "ssh" (rsync over SSH, recommended) or "sftp" (password, if the plan has no SSH)
+      DEPLOY_METHOD: ${{ vars.DEPLOY_METHOD || 'ssh' }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_PATH" ]; then
+            echo "::notice::Deploy secrets for this environment are not set yet; skipping deploy. See DEPLOY.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Guard: rsync/lftp run with delete, so the target must be the theme folder itself.
+          case "$DEPLOY_PATH" in
+            */wp-content/themes/rda-gallery|*/wp-content/themes/rda-gallery/) ;;
+            *) echo "::error::DEPLOY_PATH must end in /wp-content/themes/rda-gallery/ (got: $DEPLOY_PATH)"; exit 1 ;;
+          esac
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy with rsync over SSH
+        if: steps.cfg.outputs.ready == 'true' && env.DEPLOY_METHOD == 'ssh'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::DEPLOY_KNOWN_HOSTS is missing (needed to verify the server). See DEPLOY.md."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          rsync -rlz --checksum --delete --itemize-changes \
+            --exclude '.DS_Store' \
+            -e "ssh -i ~/.ssh/deploy_key -p $DEPLOY_PORT -o StrictHostKeyChecking=yes" \
+            rda-gallery/ "$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/"
+          rm -f ~/.ssh/deploy_key
+
+      - name: Deploy with SFTP
+        if: steps.cfg.outputs.ready == 'true' && env.DEPLOY_METHOD == 'sftp'
+        env:
+          SFTP_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::DEPLOY_KNOWN_HOSTS is missing (needed to verify the server). See DEPLOY.md."
+            exit 1
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          lftp -p "$DEPLOY_PORT" sftp://"$DEPLOY_HOST" <<EOF
+          set sftp:auto-confirm no
+          set net:max-retries 2
+          user "$DEPLOY_USER" "$SFTP_PASSWORD"
+          mirror --reverse --delete --verbose --exclude-glob .DS_Store rda-gallery/ "${DEPLOY_PATH%/}/"
+          bye
+          EOF
+
+      - name: Summary
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          {
+            echo "### Theme deployed"
+            echo "- Environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}"
+            echo "- Commit: ${GITHUB_SHA::7}"
+            echo "- Method: $DEPLOY_METHOD"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,505 @@
+/*
+Theme Name: RDA Gallery
+Theme URI: https://t.rdagames.net/
+Description: Gallery of student projects from the Royal Danish Academy games programmes. Projects are pages under /projects/year-XXXX/.
+Version: 1.1.0
+Requires at least: 6.4
+Requires PHP: 7.4
+License: GPL-2.0-or-later
+Text Domain: rda-gallery
+*/
+
+/*
+ * Measurements come from the Figma file "RDA hjemmeside" (frames MAIN 1:15 and
+ * PROJECT PAGE 1:146), drawn at 1512px wide. Every Figma pixel value N is
+ * written as calc(N * var(--px)), so the layout is exact at 1512px and scales
+ * proportionally on other screens. Font sizes have a floor so text stays
+ * readable on small screens.
+ */
+
+/* ---------- Font (self-hosted, no Google requests) ---------- */
+@font-face {
+	font-family: "Inter";
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url("assets/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: "Inter";
+	font-style: normal;
+	font-display: swap;
+	font-weight: 100 900;
+	src: url("assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---------- Tokens (from Figma) ---------- */
+:root {
+	--px: clamp(0.45px, calc(100vw / 1512), 1.4px);
+
+	--ink: #000;
+	--paper: #fff;
+	--placeholder: #d9d9d9;
+	--yellow: #ffe600;
+	--line: 1px solid var(--ink);
+
+	--edge: calc(20 * var(--px));   /* rules start 20px from the page edge */
+	--inset: calc(40 * var(--px));  /* headings / project page sit 40px in */
+
+	--fs-display: max(36px, calc(70 * var(--px)));  /* What is this page, DISCOVER, project title */
+	--fs-body: max(15px, calc(20 * var(--px)));     /* body text, tabs */
+	--fs-card-title: max(14px, calc(20 * var(--px)));
+	--fs-small: max(11px, calc(14 * var(--px)));    /* nav, category, card description */
+
+	--topbar-h: calc(87 * var(--px));
+	--font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+	margin: 0;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--font);
+	font-size: var(--fs-body);
+	line-height: 1.21; /* Figma "auto" line height for Inter */
+	-webkit-font-smoothing: antialiased;
+}
+img, video, iframe { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+h1, h2, h3, p, ul, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+[id] { scroll-margin-top: 0; }
+.screen-reader-text { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Fixed top bar ----------
+   Figma: 14px white text with "difference" blending, so it reads black on
+   white and inverts over the yellow sphere and images. No background. */
+.topbar {
+	position: fixed;
+	inset: 0 0 auto 0;
+	z-index: 100;
+	pointer-events: none;
+	mix-blend-mode: difference;
+	color: #fff;
+}
+.topbar__nav {
+	display: flex;
+	padding: calc(35 * var(--px)) 0 0 calc(71 * var(--px));
+}
+.topbar__link {
+	pointer-events: auto;
+	font-size: var(--fs-small);
+	text-transform: uppercase;
+	text-decoration: none;
+}
+/* Item starts at x = 71 / 297 / 511 in the frame. */
+.topbar__link:nth-child(1) { width: calc(226 * var(--px)); }
+.topbar__link:nth-child(2) { width: calc(214 * var(--px)); }
+.topbar__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.admin-bar .topbar { top: 32px; }
+@media (max-width: 782px) { .admin-bar .topbar { top: 46px; } }
+@media (max-width: 700px) {
+	.topbar__nav { padding: 16px 0 0 var(--edge); gap: 28px; }
+	.topbar__link:nth-child(n) { width: auto; }
+}
+
+/* ---------- Hero sphere ----------
+   Figma: 1088px tall section, 524px yellow circle centred, top at 237. */
+.hero {
+	position: relative;
+	height: calc(1088 * var(--px));
+	min-height: min(100vw, 420px);
+	overflow: hidden;
+}
+.sphere {
+	/* The disc is 54% of the sphere box, so 970 gives the 524px circle. */
+	--size: min(calc(970 * var(--px)), 96vw);
+	position: absolute;
+	left: 50%;
+	top: calc(499 * var(--px)); /* circle centre: 237 + 262 */
+	width: var(--size);
+	height: var(--size);
+	translate: -50% -50%;
+	touch-action: pan-y;
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: grab;
+}
+@media (max-width: 700px) { .sphere { top: 50%; } }
+.sphere.is-dragging { cursor: grabbing; }
+.sphere__disc {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 54%;
+	height: 54%;
+	translate: -50% -50%;
+	border-radius: 50%;
+	background: var(--yellow);
+	z-index: 500;
+	pointer-events: none;
+}
+.sphere__item {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: var(--item-w, 64px);
+	display: block;
+	opacity: 0;
+	will-change: transform;
+	transition: opacity 0.6s ease;
+	text-decoration: none;
+	-webkit-user-drag: none;
+}
+.sphere.is-ready .sphere__item { opacity: 1; }
+.sphere__item img {
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	background: var(--placeholder);
+	transition: transform 0.25s ease, box-shadow 0.25s ease;
+	transform-origin: center;
+}
+.sphere__item.is-back img { filter: grayscale(0.4); }
+.sphere__item.is-broken { display: none; }
+.sphere__item.is-active { z-index: 2000 !important; }
+.sphere__item.is-active img {
+	transform: scale(2.4);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.sphere__label {
+	position: absolute;
+	left: 50%;
+	top: 100%;
+	translate: -50% 0;
+	margin-top: calc(var(--item-w, 64px) * 0.75 * 0.7 + 8px);
+	padding: 3px 7px;
+	background: var(--ink);
+	color: var(--paper);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease;
+}
+.sphere__item.is-active .sphere__label { opacity: 1; }
+.sphere:not(.is-ready) .sphere__item { pointer-events: none; }
+
+/* ---------- Shared section rules ---------- */
+.about, .discover {
+	margin: 0 var(--edge);
+	border-top: var(--line);
+}
+.about__title, .discover__title {
+	padding-left: calc(20 * var(--px)); /* 40 from the page edge */
+	font-size: var(--fs-display);
+	font-weight: 400;
+	line-height: 1.21;
+}
+
+/* ---------- What is this page ----------
+   Figma: title top 21 below the rule, 360 wide (wraps to two lines);
+   three 395px text columns at x 50 / 559 / 1068, 20px Regular. */
+.about { padding: calc(21 * var(--px)) 0 calc(30 * var(--px)); }
+.about__title { max-width: calc(5.2em + 20 * var(--px)); }
+.about__body {
+	margin-top: calc(17 * var(--px));
+	padding: 0 calc(29 * var(--px)) 0 calc(30 * var(--px));
+	column-count: 3;
+	column-gap: calc(114 * var(--px));
+	font-size: var(--fs-body);
+	line-height: 1.21;
+}
+.about__body > * + * { margin-top: 1em; }
+.about__body > :first-child { margin-top: 0; }
+.about__body :is(h1, h2, h3, h4, h5, h6) {
+	font-size: 1em;
+	font-weight: 700;
+	line-height: 1.21;
+	text-transform: none !important;
+	break-after: avoid;
+}
+.about__body hr { border: 0; border-top: var(--line); }
+.about__body img { margin: 0.5em 0; }
+.about__body .wp-block-buttons, .about__body .wp-block-button { break-inside: avoid; }
+.about__body .wp-block-button__link {
+	display: inline-block;
+	padding: 8px 14px;
+	border: var(--line);
+	border-radius: 0;
+	background: none;
+	color: var(--ink);
+	font-size: var(--fs-small);
+	text-decoration: none;
+	text-transform: uppercase;
+}
+.about__body .wp-block-button__link:hover { background: var(--ink); color: var(--paper); }
+@media (max-width: 900px) { .about__body { column-count: 2; column-gap: 32px; } }
+@media (max-width: 600px) { .about__body { column-count: 1; } }
+
+/* ---------- Discover ----------
+   Figma: title 50 below the previous rule, rule 5 below the title,
+   tabs 12 below that (20px, 56 apart, ALL at x 55), FILTER + funnel icon right. */
+.discover { margin-top: 0; padding-top: calc(50 * var(--px)); }
+.discover__title { text-transform: uppercase; }
+.filterbar {
+	position: relative;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px;
+	margin-top: calc(5 * var(--px));
+	border-top: var(--line);
+	padding: calc(12 * var(--px)) calc(35 * var(--px)) 0;
+	height: calc(62 * var(--px)); /* rule 1837 → grid 1899 */
+	min-height: 40px;
+	align-items: flex-start;
+}
+.filterbar__tabs { display: flex; flex-wrap: wrap; gap: 4px calc(56 * var(--px)); }
+.filterbar__tab, .filterbar__toggle {
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font-size: var(--fs-body);
+	line-height: 1.21;
+	text-transform: uppercase;
+	text-underline-offset: 4px;
+}
+.filterbar__tab:hover, .filterbar__toggle:hover { text-decoration: underline; }
+.filterbar__tab.is-active { text-decoration: underline; text-decoration-thickness: 2px; }
+.filterbar__more { position: relative; }
+.filterbar__toggle { display: inline-flex; align-items: center; gap: calc(3 * var(--px)); }
+.filterbar__icon { width: max(18px, calc(24 * var(--px))); height: auto; }
+.filterbar__toggle[aria-expanded="true"] { text-decoration: underline; text-decoration-thickness: 2px; }
+.filterbar__panel {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 6px);
+	z-index: 50;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 10px 12px;
+	align-items: center;
+	width: min(320px, 86vw);
+	padding: 16px;
+	background: var(--paper);
+	border: var(--line);
+}
+.filterbar__panel[hidden] { display: none; }
+.filterbar__label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
+.filterbar__select, .filterbar__search {
+	width: 100%;
+	padding: 6px 8px;
+	border: var(--line);
+	border-radius: 0;
+	background: var(--paper);
+	font-size: 14px;
+}
+
+/* Grid. Figma: 6 cards of 233px with 15px gaps between x 20 and 1492;
+   1px vertical rules centred in the gaps; each row ends with a full-width
+   rule 20px below the cards and the next row starts 20px under it.
+   The cards carry the rules, so filtering never leaves stray lines. */
+.grid {
+	--gap: calc(15 * var(--px));
+	--row-gap: calc(20 * var(--px));
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	row-gap: calc(var(--row-gap) * 2);
+	margin: 0 calc(var(--gap) / -2);
+	padding-bottom: calc(var(--row-gap) + 1px);
+	clip-path: inset(0 calc(var(--gap) / 2));
+}
+@media (max-width: 1200px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); --gap: 12px; --row-gap: 12px; } }
+.card {
+	position: relative;
+	margin-left: -1px;
+	padding: calc(15 * var(--px)) calc(var(--gap) / 2) 0;
+	border-left: var(--line);
+}
+.card::after {
+	content: "";
+	position: absolute;
+	left: calc(var(--gap) / -2);
+	right: calc(var(--gap) / -2);
+	bottom: calc(var(--row-gap) * -1);
+	border-top: var(--line);
+}
+.card[hidden] { display: none; }
+.card__link { display: block; text-decoration: none; }
+.card__media {
+	aspect-ratio: 233 / 354;
+	background: var(--placeholder);
+	overflow: hidden;
+}
+.card__media img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 0.5s cubic-bezier(.2,.7,.2,1);
+}
+.card__link:hover .card__media img { transform: scale(1.04); }
+.card__category {
+	margin-top: calc(5 * var(--px));
+	min-height: 1.21em;
+	opacity: 0.4;
+	font-size: var(--fs-small);
+	text-transform: uppercase;
+}
+.card__title {
+	margin-top: calc(10 * var(--px));
+	font-size: var(--fs-card-title);
+	font-weight: 700;
+	line-height: 1.21;
+	text-transform: uppercase;
+	overflow-wrap: anywhere;
+}
+.card__link:hover .card__title { text-decoration: underline; text-underline-offset: 2px; }
+.card__desc {
+	margin-top: calc(12 * var(--px));
+	font-size: var(--fs-small);
+	line-height: 1.21;
+	display: -webkit-box;
+	-webkit-line-clamp: 5;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+.grid__empty { padding: 40px calc(20 * var(--px)); font-size: var(--fs-body); text-transform: uppercase; }
+
+/* ---------- Project page ----------
+   Figma: 40px side margins; text column 467, media column 950, 15 apart.
+   Title 70px Bold at top 48, body 20px Regular 13 below. Media starts at
+   top 53: first item full width, then two columns (468 / 467), 15 apart
+   horizontally and 20 vertically. */
+.project {
+	display: grid;
+	grid-template-columns: minmax(0, 467fr) minmax(0, 950fr);
+	column-gap: calc(15 * var(--px));
+	align-items: start;
+	padding: calc(48 * var(--px)) var(--inset) calc(96 * var(--px));
+}
+.project__title {
+	font-size: var(--fs-display);
+	font-weight: 700;
+	line-height: 1.21;
+	text-transform: uppercase;
+	overflow-wrap: anywhere;
+	hyphens: auto;
+}
+.project__body {
+	margin-top: calc(13 * var(--px));
+	font-size: var(--fs-body);
+	line-height: 1.21;
+}
+.project__body > * + * { margin-top: 1.21em; }
+.project__body h2, .project__body h3, .project__body h4, .project__body h5, .project__body h6 { font-size: 1em; font-weight: 700; }
+.project__body a { text-underline-offset: 2px; }
+.project__body ul { list-style: disc; padding-left: 1.2em; }
+.project__body .wp-block-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.project__body .wp-block-button__link {
+	display: inline-block;
+	padding: 8px 14px;
+	border: var(--line);
+	background: none;
+	color: var(--ink);
+	text-decoration: none;
+	text-transform: uppercase;
+	font-size: var(--fs-small);
+	border-radius: 0;
+}
+.project__body .wp-block-button__link:hover { background: var(--ink); color: var(--paper); }
+
+.project__media {
+	--mgap-x: calc(15 * var(--px));
+	--mgap-y: calc(20 * var(--px));
+	display: grid;
+	gap: var(--mgap-y);
+	margin-top: calc(5 * var(--px)); /* media top 53 vs title top 48 */
+}
+.project__media figure { margin: 0; }
+.project__media img { width: 100%; background: var(--placeholder); }
+.project__media a { display: block; cursor: zoom-in; }
+.project__media figcaption { margin-top: 4px; font-size: var(--fs-small); opacity: 0.6; }
+.project__wide .wp-block-embed__wrapper iframe,
+.project__wide iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
+.project__wide video { width: 100%; }
+.project__media a.project__extlink {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 14px 16px;
+	border: var(--line);
+	cursor: pointer;
+	font-size: var(--fs-small);
+	text-transform: uppercase;
+	text-decoration: none;
+}
+.project__media a.project__extlink:hover { background: var(--ink); color: var(--paper); }
+.project__masonry { column-count: 2; column-gap: var(--mgap-x); }
+.project__tile { break-inside: avoid; margin-bottom: var(--mgap-y); }
+.project__tile:last-child { margin-bottom: 0; }
+
+@media (max-width: 860px) {
+	.project { grid-template-columns: 1fr; padding-top: 64px; }
+	.project__media { margin-top: 24px; }
+}
+@media (max-width: 480px) { .project__masonry { column-count: 1; } }
+
+/* Lightbox */
+.lightbox {
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	background: rgba(255, 255, 255, 0.96);
+	cursor: zoom-out;
+}
+.lightbox img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.lightbox__close {
+	position: absolute;
+	top: 12px;
+	right: 16px;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+/* ---------- Generic pages ---------- */
+.plain-page {
+	max-width: 900px;
+	padding: calc(var(--topbar-h) + 24px) var(--inset) 80px;
+}
+.plain-page__title { font-size: var(--fs-display); font-weight: 700; line-height: 1.21; text-transform: uppercase; }
+.plain-page__body { margin-top: 24px; }
+.plain-page__body > * + * { margin-top: 1em; }
+
+/* ---------- Footer (not in the Figma frames; kept minimal) ---------- */
+.site-footer {
+	display: flex;
+	justify-content: space-between;
+	margin: 0 var(--edge);
+	padding: 14px calc(20 * var(--px)) 20px;
+	font-size: var(--fs-small);
+	text-transform: uppercase;
+}
+.project + .site-footer, .plain-page + .site-footer { border-top: var(--line); }
+@media (max-width: 600px) { .filterbar { flex-wrap: wrap; height: auto; padding-bottom: 12px; } }

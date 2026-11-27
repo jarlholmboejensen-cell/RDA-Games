@@ -1,0 +1,9 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"preferredVersions": { "php": "8.3", "wp": "latest" },
+	"login": true,
+	"steps": [
+		{ "step": "activateTheme", "themeFolderName": "rda-gallery" },
+		{ "step": "runPHP", "code": "<?php require '/dev-seed/seed.php';" }
+	]
+}
