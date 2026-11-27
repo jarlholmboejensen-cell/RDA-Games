@@ -1,7 +1,7 @@
 # Deploys the rda-gallery theme to WordPress.
 #
-#   push to "staging" -> staging site     (GitHub environment "staging")
-#   push to "main"    -> live site        (GitHub environment "production")
+#   push to "staging" -> t.rdagames.net   (GitHub environment "staging")
+#   push to "main"    -> rdagames.net     (GitHub environment "production")
 #
 # Only the theme folder is copied. WordPress content (pages, images, settings)
 # lives in the site's database and is never touched.
